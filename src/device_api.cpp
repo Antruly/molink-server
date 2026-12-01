@@ -795,6 +795,9 @@ void register_device_routes(uvcpp::uvcpp_web_app& app, server_runtime& runtime) 
              if (tls_cert.size() > 8192) tls_cert.clear();
              struct heartbeat_state {
                bool found = false;
+               // Another address is using this device id right now: the
+               // heartbeat is refused instead of silently stealing the record.
+               bool conflict = false;
                std::string domain;
                bool domain_valid = false;
              };
@@ -806,6 +809,34 @@ void register_device_routes(uvcpp::uvcpp_web_app& app, server_runtime& runtime) 
                   local_address,
                   state](uvcpp::uvcpp_db_client& client, std::string& error) {
                    const std::string token_hash = sha256_hex(token);
+                   // One id, one device: while the record is online it may
+                   // only be refreshed from the address that registered it.
+                   // A copied credentials file on another machine therefore
+                   // cannot take over (or run beside) the original device; it
+                   // starts working only after the record goes offline, and
+                   // the client re-registers with a fresh id.
+                   device_record existing;
+                   bool authorized = false;
+                   if (!runtime.devices().find_authorized(
+                           client, runtime.db().dialect(), id, token_hash,
+                           existing, authorized, error)) {
+                     return false;
+                   }
+                   // A device that only changed public address (dual-stack,
+                   // mobile, a NAT rebind) reports the same LAN address, so
+                   // that case keeps the same identity instead of waiting for
+                   // the offline window.
+                   const bool same_lan =
+                       !local_address.empty() && !existing.address.empty() &&
+                       local_address == existing.address;
+                   if (authorized && !existing.peer_ip.empty() &&
+                       existing.peer_ip != ip && !same_lan &&
+                       online(existing,
+                              runtime.settings().server().offline_after_seconds,
+                              epoch_ms())) {
+                     state->conflict = true;
+                     return true;
+                   }
                    if (!runtime.devices().heartbeat(
                            client, runtime.db().dialect(), id, token_hash,
                            local_address, ip, port, quic_port, tcp_port,
@@ -823,6 +854,16 @@ void register_device_routes(uvcpp::uvcpp_web_app& app, server_runtime& runtime) 
                      log_error("device heartbeat: %s", error.c_str());
                      send_error(response, 503, "database_unavailable",
                                 "the device directory is unavailable");
+                   } else if (state->conflict) {
+                     // The client keeps retrying; once the other address
+                     // stops heartbeating the record goes offline and this
+                     // one is accepted again. It never updates the record
+                     // from a second address, so a copied identity cannot
+                     // run two machines under one id.
+                     send_error(response, 409, "device_conflict",
+                                "this device id is already online from another "
+                                "address; one id may only be used by one "
+                                "device at a time");
                    } else if (!state->found) {
                      send_error(response, 401, "invalid_token",
                                 "unknown device or token");
