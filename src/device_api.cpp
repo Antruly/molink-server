@@ -1803,6 +1803,92 @@ void register_device_routes(uvcpp::uvcpp_web_app& app, server_runtime& runtime) 
         });
       });
 
+  // Public lookup for clients without directory credentials (the Android app
+  // only understands host:port). It never discloses the client-reported LAN
+  // `address`, the display name or the token; an unknown id and an offline
+  // device share one response so the endpoint cannot be used to enumerate ids.
+  app.get("/v1/devices/public",
+          [&runtime](uvcpp::uvcpp_web_request& request,
+                     uvcpp::uvcpp_web_response& response,
+                     uvcpp::uvcpp_web_next next) {
+            const security_settings security = runtime.settings().security();
+            ip_addr address;
+            if (!effective_ip(request, security.trusted_proxies, address)) {
+              send_error(response, 400, "bad_client_ip",
+                         "could not resolve the client address");
+              next();
+              return;
+            }
+            const std::string peer = canonical_ip(address);
+            const std::string id = normalize_device_id(query(request, "id"));
+            if (id.empty()) {
+              send_error(response, 400, "bad_request", "id is required");
+              next();
+              return;
+            }
+            // Stricter than the general device bucket: a credential-less
+            // lookup is cheap to script, so each source gets 20 per minute.
+            int retry = 0;
+            if (!runtime.limiter().allow(
+                    "public:" + peer, 20.0 / 60.0, 20, epoch_ms(), &retry)) {
+              rate_limited(response, retry);
+              next();
+              return;
+            }
+            struct public_state {
+              bool found = false;
+              std::string error;
+              device_record device;
+            };
+            auto state = std::make_shared<public_state>();
+            runtime.executor().read(
+                runtime.device_app().loop(),
+                [&runtime, id, state](uvcpp::uvcpp_db_client& client,
+                                      std::string& error) {
+                  if (runtime.devices().find(client, runtime.db().dialect(), id,
+                                             state->device, error)) {
+                    state->found = true;
+                    return true;
+                  }
+                  if (error != "device not found") return false;
+                  error.clear();
+                  return true;
+                },
+                [&runtime, &response, next, id, peer,
+                 state](bool ok, const std::string& error) {
+                  const server_settings settings = runtime.settings().server();
+                  const bool online_now =
+                      ok && state->found &&
+                      online(state->device, settings.offline_after_seconds,
+                             epoch_ms()) &&
+                      !state->device.peer_ip.empty();
+                  if (!ok) {
+                    log_error("public lookup: %s", error.c_str());
+                  }
+                  log_info("public lookup id=%s peer=%s %s", id.c_str(),
+                           peer.c_str(), online_now ? "hit" : "miss");
+                  if (!ok) {
+                    send_error(response, 503, "database_unavailable",
+                               "the device directory is unavailable");
+                  } else if (!online_now) {
+                    send_error(response, 404, "device_offline",
+                               "device not found or offline");
+                  } else {
+                    json body;
+                    body["type"] = "device";
+                    body["id"] = state->device.id;
+                    body["online"] = true;
+                    // Only the address this server observed; the stored
+                    // `address` is a client claim and may be a LAN address.
+                    body["host"] = state->device.peer_ip;
+                    body["port"] = state->device.port;
+                    body["version"] = state->device.version;
+                    send_json(response, 200, body);
+                  }
+                  next();
+                });
+          });
+
   app.get("/v1/devices", lookup);
   app.get("/v1/devices/lookup", lookup);
 }
