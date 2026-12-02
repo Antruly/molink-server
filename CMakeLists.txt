@@ -160,6 +160,8 @@ add_library(molink_server_core STATIC
   src/device_api.cpp
   src/signaling.cpp
   src/relay.cpp
+  src/tunnel.cpp
+  src/tunnel_routes.cpp
   src/relay_tcp.cpp
   ${MOLINK_SERVER_QUIC_SOURCE}
   ${MOLINK_SERVER_UDP_SOURCE}

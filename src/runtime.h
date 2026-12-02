@@ -21,6 +21,7 @@
 #include "relay_tcp.h"
 #include "settings_cache.h"
 #include "signaling.h"
+#include "tunnel.h"
 
 namespace molink {
 
@@ -54,6 +55,7 @@ class server_runtime {
   rate_limiter& limiter() { return limiter_; }
   signaling_service& signaling() { return signaling_; }
   relay_hub& relay() { return relay_; }
+  tunnel_hub& tunnel() { return tunnel_; }
   bool relay_tcp_listening() const;
   int relay_tcp_port() const;
   bool relay_tcp_secure() const;
@@ -101,6 +103,7 @@ class server_runtime {
   rate_limiter limiter_;
   signaling_service signaling_;
   relay_hub relay_;
+  tunnel_hub tunnel_;
   std::unique_ptr<relay_tcp_server> relay_tcp_;
   std::unique_ptr<relay_quic_server> relay_quic_;
   std::unique_ptr<relay_udp_server> relay_udp_;

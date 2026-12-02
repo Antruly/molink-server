@@ -152,6 +152,7 @@ bool server_runtime::initialize(std::string& error) {
     device_app_.set_h2c_enabled(true);
   }
   register_device_routes(device_app_, *this);
+  register_tunnel_routes(device_app_, *this);
   relay_tcp_ =
       std::make_unique<relay_tcp_server>(device_app_.loop(), relay_);
   relay_quic_ =
