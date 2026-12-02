@@ -18,6 +18,11 @@ struct server_settings {
   std::string registration_token;
   int offline_after_seconds = 90;
   int max_devices = 10000;
+  // Address a lookup hands out instead of the peer address the server saw.
+  // A host whose outbound traffic leaves through a different line than the
+  // one its port forward lives on (dual WAN, VPN, tunnel) is otherwise
+  // published at an address nothing can reach.
+  std::string advertise_host;
 };
 
 struct limit_settings {

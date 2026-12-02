@@ -92,6 +92,13 @@ bool settings_cache::parse_server(const std::string& text, server_settings& out,
   parsed.offline_after_seconds =
       json_int(document, "offline_after_seconds", parsed.offline_after_seconds);
   parsed.max_devices = json_int(document, "max_devices", parsed.max_devices);
+  parsed.advertise_host = json_string(document, "advertise_host", parsed.advertise_host);
+  if (parsed.advertise_host.find('/') != std::string::npos ||
+      parsed.advertise_host.find(':') != std::string::npos) {
+    // Host only: the port always comes from the device record.
+    error = "advertise_host must be a bare host name or address";
+    return false;
+  }
   if (parsed.offline_after_seconds < 1 ||
       parsed.offline_after_seconds > 86400) {
     error = "offline_after_seconds must be 1..86400";

@@ -10,6 +10,7 @@ std::string default_server_settings_json() {
   j["public_url"] = "";
   j["registration_token"] = "";
   j["offline_after_seconds"] = 90;
+  j["advertise_host"] = "";
   j["max_devices"] = 10000;
   return j.dump();
 }

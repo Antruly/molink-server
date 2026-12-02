@@ -1921,8 +1921,19 @@ void register_device_routes(uvcpp::uvcpp_web_app& app, server_runtime& runtime) 
                     body["online"] = true;
                     // Only the address this server observed; the stored
                     // `address` is a client claim and may be a LAN address.
-                    body["host"] = state->device.peer_ip;
+                    // A deployment where outbound leaves on a different line
+                    // than the inbound port forward sets advertise_host so
+                    // lookups return an address clients can actually reach.
+                    body["host"] = settings.advertise_host.empty()
+                                       ? state->device.peer_ip
+                                       : settings.advertise_host;
                     body["port"] = state->device.port;
+                    // The LAN address the host claims, when it has one. A
+                    // client on the same network reaches the machine there
+                    // even when no port forward exists.
+                    if (!state->device.address.empty()) {
+                      body["address"] = state->device.address;
+                    }
                     body["version"] = state->device.version;
                     send_json(response, 200, body);
                   }
