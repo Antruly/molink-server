@@ -279,7 +279,52 @@ int case_offline() {
   return failures == 0 ? 0 : 1;
 }
 
-/// 5: 21 lookups from one source; the 21st is rejected with Retry-After.
+/// 6: a server-level advertised hostname must never replace the observed peer
+/// address. `public_url` describes how clients reach this directory; the port
+/// in the lookup belongs to the device, so pairing it with the server's
+/// hostname sends every client to a port the server does not listen on.
+int case_public_url() {
+  test_server server(make_data_dir("molink-server-public-url").string());
+  expect(server.start(), "server starts");
+  if (failures != 0) return 1;
+
+  {
+    uvcpp::uvcpp_db_client* client = server.runtime.db().acquire();
+    expect(client != nullptr, "database connection acquired");
+    if (client == nullptr) return 1;
+    json settings = json::parse(default_server_settings_json(), nullptr, false);
+    expect(settings.is_object(), "default server settings parse");
+    settings["public_url"] = "https://molink.example.test:28430";
+    std::string error;
+    const bool saved = server.runtime.settings().save_server(
+        *client, server.runtime.db().dialect(),
+        server.runtime.settings_repository_ref(), settings.dump(), error);
+    server.runtime.db().release(client);
+    expect(saved, "server settings with a public_url are saved");
+    if (!saved) {
+      std::fprintf(stderr, "save_server: %s\n", error.c_str());
+      return 1;
+    }
+  }
+
+  std::string id;
+  std::string token;
+  expect(register_device(server, id, token), "device registers and heartbeats");
+  const http_result result =
+      http_get(server.port, "/v1/devices/public?id=" + id);
+  expect(result.status == 200, "lookup returns 200");
+  const json body = json::parse(result.body, nullptr, false);
+  expect(body.is_object(), "body is a JSON object");
+  if (body.is_object()) {
+    expect(body.value("host", "") == "127.0.0.1",
+           "host stays the observed peer address, not public_url");
+    expect(body.value("port", 0) == 28418,
+           "port stays the device port");
+  }
+  return failures == 0 ? 0 : 1;
+}
+
+/// 7: 21 lookups from one source; the 21st is rejected with Retry-After.
 int case_rate_limit() {
   test_server server(make_data_dir("molink-server-public-limit").string());
   expect(server.start(), "server starts");
@@ -341,6 +386,7 @@ int main(int argc, char** argv) {
   if (name == "privacy" || name == "all") result |= case_privacy();
   if (name == "missing" || name == "all") result |= case_missing();
   if (name == "offline" || name == "all") result |= case_offline();
+  if (name == "public-url" || name == "all") result |= case_public_url();
   if (name == "rate-limit" || name == "all") result |= case_rate_limit();
   if (failures == 0) {
     std::printf("ok: public lookup (%s)\n", name.c_str());
