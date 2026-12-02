@@ -237,6 +237,38 @@ curl -s 'http://127.0.0.1:28430/v1/devices?ids=NM8-698-LBD,YBD-NJQ-RV8'
 
 ---
 
+## GET /v1/devices/public
+
+给**没有目录凭据**的客户端按 ID 直连用的公开查询（例如只接受 `host:port`
+的安卓端）。不需要 token，但每个来源地址每分钟最多 20 次，超出返回
+`429 rate_limited` 并带 `Retry-After`（秒）。
+
+| 参数 | 必填 | 说明 |
+|---|---|---|
+| `id` | 是 | 设备 ID（9 位，可带 `-`，大小写不敏感） |
+
+```sh
+curl -s 'http://127.0.0.1:28430/v1/devices/public?id=GHQ-E8K-9SG'
+```
+
+```json
+{"type":"device","id":"GHQE8K9SG","online":true,"host":"203.0.113.7","port":28418,"version":"0.12.49"}
+```
+
+`host` **只**是服务器观察到的来源地址（`peer_ip`），不会返回设备自报的局域网
+`address`，也不返回 `name` 或 `token`。设备不存在与设备离线返回**同一个**响应，
+避免被用来枚举 ID：
+
+```json
+{"type":"error","code":"device_offline","message":"device not found or offline"}
+```
+
+与其它 `/v1/` 接口一样，公开查询也经过同样的 CORS、来源地址解析、封禁
+（`ip_banned`）与策略（`ip_denied`）检查，并在日志中记录一行
+`public lookup id=<ID> peer=<ip> hit|miss`。
+
+---
+
 ## GET /v1/devices/domain
 
 列出与调用者同域组的**其他**设备（最多 100 台，按最近心跳排序）。只有当前码

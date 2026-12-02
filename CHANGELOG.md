@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **`GET /v1/devices/public?id=`**：不需要设备凭据的公开地址查询，供只支持
+  `host:port` 的客户端（实测场景是安卓端）按设备 ID 直连。响应只有
+  `type/id/online/host/port/version`，`host` 恒为服务器观察到的来源地址
+  （`peer_ip`），不返回设备自报的局域网 `address`、`name` 或 `token`。设备
+  不存在与已离线统一返回 `404 device_offline`（同一句话），避免枚举 ID；每个
+  来源地址每分钟最多 20 次，超出返回 `429 rate_limited` 和 `Retry-After`。
+  该路由沿用 `/v1/` 中间件的 CORS、`effective_ip()`、封禁与策略检查，并记录
+  `public lookup id=<ID> peer=<ip> hit|miss`。
+
 ## [0.3.5] — 2026-10-27
 
 ### Fixed

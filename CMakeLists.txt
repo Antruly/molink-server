@@ -225,6 +225,14 @@ if(BUILD_TESTING)
   add_executable(molink-server-signaling-test tests/signaling_test.cpp)
   target_link_libraries(molink-server-signaling-test PRIVATE molink_server_core)
   add_test(NAME server-signaling COMMAND molink-server-signaling-test)
+
+  add_executable(molink-server-device-public-test tests/device_public_test.cpp)
+  target_link_libraries(molink-server-device-public-test PRIVATE molink_server_core)
+  add_test(NAME server-device-public-hit COMMAND molink-server-device-public-test hit)
+  add_test(NAME server-device-public-privacy COMMAND molink-server-device-public-test privacy)
+  add_test(NAME server-device-public-missing COMMAND molink-server-device-public-test missing)
+  add_test(NAME server-device-public-offline COMMAND molink-server-device-public-test offline)
+  add_test(NAME server-device-public-rate-limit COMMAND molink-server-device-public-test rate-limit)
 endif()
 
 # libuvcpp's shared library needs libllhttp from its own directory and carries
@@ -237,7 +245,8 @@ if(UNIX AND NOT APPLE)
   endif()
   foreach(_exe molink-server molink-server-foundation-test
           molink-server-unit-test molink-server-repository-test
-          molink-server-auth-test molink-server-signaling-test)
+          molink-server-auth-test molink-server-signaling-test
+          molink-server-device-public-test)
     if(TARGET ${_exe})
       target_link_options(${_exe} PRIVATE "LINKER:--disable-new-dtags"
                                            "LINKER:-rpath,${_uvp_rpath}")
