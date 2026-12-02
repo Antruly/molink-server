@@ -1921,6 +1921,10 @@ void register_device_routes(uvcpp::uvcpp_web_app& app, server_runtime& runtime) 
                     body["online"] = true;
                     // Only the address this server observed; the stored
                     // `address` is a client claim and may be a LAN address.
+                    // Never substitute a server-level hostname here: the
+                    // port below belongs to the device, so pairing it with
+                    // this directory's domain sends every client to a port
+                    // the server does not listen on.
                     body["host"] = state->device.peer_ip;
                     body["port"] = state->device.port;
                     body["version"] = state->device.version;
