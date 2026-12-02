@@ -95,7 +95,18 @@ jobs:
       - name: Install OpenSSL and locate it
         shell: pwsh
         run: |
-          choco install openssl -y --no-progress
+          # Install the upstream installer directly: the chocolatey package
+          # points at one exact slproweb filename, and that filename vanishes
+          # as soon as a newer build ships (4.1.0 has been 404 since 4.1.1),
+          # failing the job before anything is compiled. Bump OPENSSL_VER
+          # when slproweb moves on again; the filename pattern is stable.
+          $env:OPENSSL_VER = '4_1_1'
+          $url = "https://slproweb.com/download/Win64OpenSSL-$env:OPENSSL_VER.exe"
+          $exe = Join-Path $env:RUNNER_TEMP 'openssl-installer.exe'
+          Write-Host "installing OpenSSL from $url"
+          Invoke-WebRequest $url -OutFile $exe
+          Start-Process -Wait -FilePath $exe -ArgumentList '/silent','/verysilent',
+            '/suppressmsgboxes','/DIR=C:\Program Files\OpenSSL-Win64'
           $roots = @(
             'C:\Program Files\OpenSSL-Win64',
             'C:\Program Files\OpenSSL'
