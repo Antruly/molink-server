@@ -143,6 +143,23 @@ curl -s -X POST http://127.0.0.1:28430/v1/devices/heartbeat \
 `domain_valid` 为 `false` 表示域组码已被其所有者撤销；设备仍保持字母码，但
 无法再列出同组设备，直到加入新码或生成自己的新码。旧服务端返回 204 且无响应体。
 
+**一个 ID 同一时间只属于一个地址。** 设备在线（最后一次心跳未超过
+`offline_after_seconds`）时，来自其他来源地址、且上报的局域网 `address` 也与
+上次不同 的心跳返回 409 `device_conflict`，并且不会刷新记录里的地址/端口/
+最后在线时间。只换公网出口（双栈切换、移动网络、NAT 重绑定）但局域网地址不变
+的，视为同一台设备，照常通过。这样把
+`server.json` 与配置目录复制到另一台机器不会让两个设备同时冒用同一个 ID：
+副本只有等原地址停止心跳、记录转为离线后才能接管；此时应按 401 处理方式重新
+注册，拿到新的 ID。同一个地址（重启、端口变化）不受影响。
+
+```json
+{
+  "code": "device_conflict",
+  "message": "this device id is already online from another address; one id may only be used by one device at a time",
+  "type": "error"
+}
+```
+
 ---
 
 ## POST /v1/devices/domain

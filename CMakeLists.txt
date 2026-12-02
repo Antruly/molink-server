@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(molink-server VERSION 0.3.4 LANGUAGES CXX)
+project(molink-server VERSION 0.3.6 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -194,7 +194,10 @@ endif()
 if(WIN32)
   # windows.h must not define min/max or pull in winsock.h before winsock2.h.
   target_compile_definitions(molink_server_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
-  target_link_libraries(molink_server_core PUBLIC ws2_32 iphlpapi)
+  # crypt32: OpenSSL's CAPI engine (linked into static libcrypto) uses the
+  # Windows certificate store APIs. gdi32: part of OpenSSL's own MinGW link
+  # line; harmless when unused.
+  target_link_libraries(molink_server_core PUBLIC ws2_32 iphlpapi crypt32 gdi32)
 endif()
 
 add_executable(molink-server
@@ -233,6 +236,12 @@ if(BUILD_TESTING)
   add_test(NAME server-device-public-missing COMMAND molink-server-device-public-test missing)
   add_test(NAME server-device-public-offline COMMAND molink-server-device-public-test offline)
   add_test(NAME server-device-public-rate-limit COMMAND molink-server-device-public-test rate-limit)
+
+  add_executable(molink-server-device-conflict-test tests/device_conflict_test.cpp)
+  target_link_libraries(molink-server-device-conflict-test PRIVATE molink_server_core)
+  add_test(NAME server-device-conflict COMMAND molink-server-device-conflict-test conflict)
+  add_test(NAME server-device-conflict-egress COMMAND molink-server-device-conflict-test egress)
+  add_test(NAME server-device-conflict-no-lan COMMAND molink-server-device-conflict-test no-lan)
 endif()
 
 # libuvcpp's shared library needs libllhttp from its own directory and carries
@@ -246,7 +255,8 @@ if(UNIX AND NOT APPLE)
   foreach(_exe molink-server molink-server-foundation-test
           molink-server-unit-test molink-server-repository-test
           molink-server-auth-test molink-server-signaling-test
-          molink-server-device-public-test)
+          molink-server-device-public-test
+          molink-server-device-conflict-test)
     if(TARGET ${_exe})
       target_link_options(${_exe} PRIVATE "LINKER:--disable-new-dtags"
                                            "LINKER:-rpath,${_uvp_rpath}")

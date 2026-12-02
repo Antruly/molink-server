@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.3.6] — 2026-12-02
 
 ### Added
 
@@ -12,6 +12,25 @@
   来源地址每分钟最多 20 次，超出返回 `429 rate_limited` 和 `Retry-After`。
   该路由沿用 `/v1/` 中间件的 CORS、`effective_ip()`、封禁与策略检查，并记录
   `public lookup id=<ID> peer=<ip> hit|miss`。
+
+- **一个 ID 同一时间只属于一个地址。** 心跳新增冲突检查：设备在线时，来自
+  其他来源地址、且上报的局域网 `address` 也与上次不同的心跳返回 409
+  `device_conflict`，记录里的地址/端口/最后在线时间保持不变。把配置目录（含
+  `server.json` 里的 ID 与 token）复制到另一台机器，不会再出现两台设备同时
+  以同一个 ID 在线、互相覆盖地址的情况；副本在原地址停止心跳、记录转为离线
+  后才会接管，之后按 401 重新注册即可拿到新 ID。同一地址的重启、端口变化，
+  以及只换公网出口但局域网地址不变的移动/双栈场景都不受影响。
+
+### Fixed
+
+- **MinGW 构建**：`windows.h`（`wincrypt.h`）把 `X509_NAME` 等定义为
+  `CERT_*` 常量宏，`src/tls.cpp` 在包含 OpenSSL 之后再包含 windows.h 时，
+  GCC 会把 OpenSSL 的 `X509_NAME` 类型展开成宏而编译失败；现在在 Windows
+  头之后显式 `#undef` 这些名字（MSVC 上无副作用）。
+- **MinGW 链接**：静态 `libcrypto.a` 的 CAPI 引擎引用 Windows 证书库 API，
+  Windows 目标现在显式链接 `crypt32`（以及 OpenSSL 自身链接行里的 `gdi32`）。
+  该二进制与 `libuvcpp.dll` 一起部署时需要一同发布它（新增的
+  `libuvcpp.dll` 取代旧的 MSVC `uvcpp.dll`）。
 
 ## [0.3.5] — 2026-10-27
 

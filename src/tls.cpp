@@ -34,6 +34,26 @@
 #include <ws2tcpip.h>
 #include <windows.h>
 #include <iphlpapi.h>
+// wincrypt.h (pulled in by windows.h) defines X509_NAME and friends as
+// CERT_* blob type identifiers; OpenSSL uses the same names for its own
+// structs. OpenSSL's headers undo this only when they are included after
+// windows.h, which is not the case here. MSVC happened not to define them and
+// MinGW does, so make the intent explicit for every Windows toolchain.
+#ifdef X509_NAME
+#undef X509_NAME
+#endif
+#ifdef X509_NAME_VALUE
+#undef X509_NAME_VALUE
+#endif
+#ifdef X509_NAME_CONSTRAINTS
+#undef X509_NAME_CONSTRAINTS
+#endif
+#ifdef X509_EXTENSIONS
+#undef X509_EXTENSIONS
+#endif
+#ifdef X509_CERT_PAIR
+#undef X509_CERT_PAIR
+#endif
 #else
 #include <arpa/inet.h>
 #include <ifaddrs.h>
